@@ -28,7 +28,7 @@ var MAX_LAND_SPACE = 56800;     // Maximum land space units on a standard map
 var MAX_WATER_SPACE = 2560;     // Maximum water space units on a standard map
 
 // --- Boss Target Rounds (1 round before each Boss spawns) ---
-var BOSS_ROUNDS =;
+var BOSS_ROUNDS = [39, 59, 79, 99, 119]; // Round 40 = Tier 1 Boss, Round 60 = Tier 2 Boss, Round 80 = Tier 3 Boss, Round 100 = Tier 4 Boss, Round 120 = Tier 5 Boss
 
 // --- Pricing & Sellback Multipliers ---
 var DIFFICULTY_MULTIPLIERS = {
@@ -49,8 +49,8 @@ var PACKING_EFFICIENCY = 0.78;       // Circle-packing efficiency (78% of area c
 
 // --- Range Buff Multipliers ---
 var RANGE_BUFFS = {
-    mermonkeyPerStack: 0.12,   // +12% range per Top-Path Mermonkey stack
-    mermonkeyMaxStacks: 3,     // Maximum of 3 Mermonkey range stacks
+    skywardenPerStack: 0.12,   // +12% range per Top-Path Mermonkey stack
+    skywardenMaxStacks: 3,     // Maximum of 3 skywarden range stacks
     villageBiggerRadius: 0.10, // +10% range from 1-x-x Monkey Village
     alchStrongerStim: 0.10,    // +10% range from 4-x-x Alchemist
     alchPermaBrew: 0.15,       // +15% range from 5-x-x Permanent Brew
@@ -65,69 +65,69 @@ var RANGE_BUFFS = {
 var TOWER_BASE_COSTS = {
     "Banana Farm": {
         prefix: "farm", placement: "land", space: 900, range: 40, base: 1250,
-        top:,
-        mid:,
-        bot: [250, 400, 2700, 15000, 70000]
+        top:[500, 600, 3000, 19000, 115000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[300, 800, 3650, 7200, 100000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [250, 400, 2700, 15000, 70000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
     "Druid Monkey": {
         prefix: "druid", placement: "land", space: 49, range: 35, base: 400,
-        top:,
-        mid:,
-        bot: [100, 300, 600, 2500, 45000]
+        top:[350, 850, 1700, 4500, 60000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[250, 350, 1050, 4900, 35000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [100, 300, 600, 2500, 45000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
     "Monkey Village": {
         prefix: "village", placement: "land", space: 400, range: 40, base: 1200,
-        top:,
-        mid:,
-        bot: [500, 500, 10000, 3000, 5000]
+        top:[400, 1500, 800, 2500, 25000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[250, 2000, 7500, 20000, 40000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [500, 500, 10000, 3000, 5000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
     "Monkey Buccaneer": {
         prefix: "boat", placement: "water", space: 64, range: 49, base: 475,
-        top:,
-        mid:,
-        bot: [200, 350, 2400, 5500, 23000]
+        top:[275, 325, 3450, 8000, 26000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[550, 500, 900, 3900, 29000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [200, 350, 2400, 5500, 23000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
     "Sniper Monkey": {
         prefix: "sniper", placement: "land", space: 36, range: 999, base: 333,
-        top:,
-        mid:,
-        bot: [400, 400, 3500, 4100, 14000]
+        top:[350, 1300, 2200, 6300, 32000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[250, 450, 2100, 7600, 12000],
+        bot: [400, 400, 3500, 4100, 14000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
     "Engineer Monkey": {
         prefix: "engi", placement: "land", space: 49, range: 40, base: 400,
-        top:,
-        mid:,
-        bot: [450, 220, 450, 3600, 54000]
+        top:[500, 400, 575, 2500, 32000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[250, 350, 900, 13500, 72000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [450, 220, 450, 3600, 54000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
     "Alchemist Monkey": {
         prefix: "alch", placement: "land", space: 49, range: 45, base: 550,
-        top:,
-        mid:,
-        bot: [650, 450, 1000, 2750, 40000]
+        top:[250, 350, 1400, 2850, 48000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[250, 475, 2800, 4200, 45000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [650, 450, 1000, 2750, 40000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
     "Heli Pilot": {
         prefix: "heli", placement: "land", space: 729, range: 999, base: 1520,
-        top:,
-        mid:,
-        bot: [250, 350, 3000, 8500, 35000]
+        top:[800, 500, 1450, 20000, 45000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[300, 600, 3500, 9500, 30000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [250, 350, 3000, 8500, 35000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
     "Desperado": {
         prefix: "desp", placement: "land", space: 49, range: 42, base: 300,
-        top:,
-        mid:,
-        bot: [250, 350, 1200, 4500, 35000]
+        top:[200, 200, 12009, 5800, 16500], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[150, 350, 3000, 6000, 42000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [250, 350, 1200, 4500, 35000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
     "Super Monkey": {
         prefix: "super", placement: "hybrid", space: 400, range: 50, base: 2500,
-        top:,
-        mid:,
-        bot: [3000, 1200, 5600, 60000, 200000]
+        top:[2000, 2500, 20000, 100000, 500000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[1500, 1900, 7500, 25000, 70000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [3000, 1200, 5600, 60000, 200000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     },
-    "Mermonkey": {
-        prefix: "merm", placement: "hybrid", space: 49, range: 38, base: 425,
-        top:,
-        mid:,
-        bot: [200, 350, 1600, 6800, 22000]
+    "Skywarden": {
+        prefix: "sky", placement: "land", space: 49, range: 38, base: 425,
+        top:[140, 175, 1200, 3000, 19000], // upgrade costs for top path each data is equevalent to one tier of upgrades
+        mid:[175, 275, 2500, 3500, 32000], // upgrade costs for middle path each data is equevalent to one tier of upgrades
+        bot: [150, 250, 1500, 3900, 20000] // upgrade costs for bottom path each data is equevalent to one tier of upgrades
     }
 };
 
@@ -169,6 +169,7 @@ var BASE_ROUNDS = [null,
 ];
 
 // --- Game Mode RBE Overrides ---
+//note: the abr data is only place holder for now
 var MODE_OVERRIDES = {
     "Standard": {},
     "ABR": {
@@ -251,10 +252,11 @@ function start() {
     console.log("Check 0-4-1 Druid:", TOWER_CATALOG["druid_041"].name + " | Range: " + TOWER_CATALOG["druid_041"].baseRange);// 2. Test Range Stacking & Circle Packing
     boardMemory.hero.placed = true;
     boardMemory.hero.level = 5;
-    boardMemory.towers["merm_400"] = 2;    // 2x Top Path Mermonkey (+24% range)
+    boardMemory.towers["sky_400"] = 2;    // 2x Top Path Mermonkey (+24% range)
     boardMemory.towers["village_104"] = 1; // 1x Bigger Radius Village (+10% range)
     boardMemory.towers["alch_500"] = 1;    // 1x Permanent Brew (+15% range)
-    boardMemory.towers["super_420"] = 1;   // 1x Support Temple (+20% range)var buffedDruidRange = getEffectiveRange(45, 4, true, false);
+    boardMemory.towers["super_420"] = 1;   // 1x Support Temple (+20% range)
+    var buffedDruidRange = getEffectiveRange(45, 4, true, false);
     var farmsInRange = calcTowersInRange(buffedDruidRange, 900);
     console.log("\nBuffed 0-4-1 Druid Range: " + buffedDruidRange + " -> Fits " + farmsInRange + " Farms!");// 3. Test Weight Chart on Round 15 (Empty Map) vs Round 65 (90% Full Map)
     resetBoardMemory();
@@ -284,11 +286,12 @@ function printTopWeights(chart, limit) {
 /**
 • Checks if a (top, mid, bot) upgrade combination is legal in BTD6.
 • Rule: One path can go to 5, one crosspath can go to 2, and the third must be 0.
+* notes: there is no safty check for the inputs, so if you put in a negative number or a number greater than 5 it will return true, but that is not a valid crosspath
 */
 function isValidCrosspath(t, m, b) {
     if (t > 0 && m > 0 && b > 0) return false;
-    var pathsAboveTwo = (t > 2 ? 1 : 0) + (m > 2 ? 1 : 0) + (b > 2 ? 1 : 0);
-    return pathsAboveTwo <= 1;
+    var pathsAboveTwo = (t > 2 ? 1 : 0) + (m > 2 ? 1 : 0) + (b > 2 ? 1 : 0); //if path is grater than 2 then add 1 to the counter, if not then add 0 to the counter
+    return pathsAboveTwo <= 1; //then returns a bool which depends on how many paths are above 2, if there is more than 1 then return false, if not then return true
 }
 /**
 • Sums the base tower cost plus all purchased top, middle, and bottom upgrades.
@@ -301,24 +304,29 @@ function sumPathCosts(cfg, t, m, b) {
     return total;
 }
 /**
-• Computes direct income, base range, and base sellback rate for a specific crosspath.
+• Caculates the: income, base range, and base sellback rate for a specific crosspath.
 */
 function getCrosspathStats(towerType, t, m, b, baseRange) {
     var income = 0;
     var range = baseRange;
-    var sellRate = BASE_SELL_RATE; if (towerType === "Banana Farm") {
+    var sellRate = BASE_SELL_RATE;
+    if (towerType === "Banana Farm") {
         if (b >= 2) sellRate = SALVAGE_SELL_RATE; // Banana Salvage (+10% sellback)
-        if (b >= 1) range += 10;                  // EZ Collect (+range)
         var valMult = (m >= 2) ? 1.30 : 1.0;      // Valuable Bananas + MK (+30%)if (t === 5) income = 6000 * valMult;
-else if (t === 4) income = 1500 * valMult;
-        else if (m === 5) income = 800 + (t * 80);
-        else if (m === 4) income = 1136 + (t * 40);
-        else if (m === 3) income = 700 + (t * 60);
-        else if (b === 5) income = 4000 + ((16 + t * 2) * 70 * valMult);
-        else if (b === 4) income = (16 + t * 2) * 70 * valMult;
-        else if (b === 3) income = (16 + t * 2) * 20 * valMult;
+        if (t === 5) income = 6000 * valMult; // 5-0-0 Farm income is $6,000 + 30% if Valuable Bananas is purchased
+        else if (t === 4) income = 1500 * valMult; // 4-0-0 Farm income is $1,500 + 30% if Valuable Bananas is purchased
+        else if (t === 3) income = 320 * valMult; // 3-0-0 Farm income is $320 + 30% if Valuable Bananas is purchased
+        else if (m === 5) income = 233 + (t * 58); // 0-5-0 Farm income is $233 + $58 per top path tier
+        else if (m === 4) income = 233 + (t * 58); // 0-4-0 Farm income is $233 + $58 per top path tier
+        else if (m === 3) income = 233 + (t * 58); // 0-3-0 Farm income is $233 + $58 per top path tier
+        else if (b === 5) income = 4000 + ((1120 + t * 140) * valMult); // 0-0-5 Farm income is $4,000 + $1,120 + $140 per top path tier + 30% if Valuable Bananas is purchased
+        else if (b === 4) income = (1120 + t * 140) * valMult; // 0-0-4 Farm income is $1,120 + $140 per top path tier + 30% if Valuable Bananas is purchased
+        else if (b === 3) income = (320 + t * 40) * valMult; // 0-0-3 Farm income is $320 + $40 per top path tier + 30% if Valuable Bananas is purchased
         else {
-            var bunches = (t === 3) ? 16 : (4 + t * 2);
+            //no primary crosspath so we will caculate base inomce value
+            var bunches = 4;
+            if (t === 1) bunches = 6;
+            else if (t === 2) bunches = 8;
             income = bunches * 20 * valMult;
         }
     } else if (towerType === "Druid Monkey") {
@@ -357,9 +365,15 @@ else if (t === 4) income = 1500 * valMult;
         if (m >= 2) range += 17;
         if (t === 4) income = 5000;
         if (t === 5) income = 15000;
-    } else if (towerType === "Mermonkey") {
-        if (t >= 3) range += (t - 2) * 5;
-    } return { income: Math.round(income * 100) / 100, range: range, sellRate: sellRate };
+    } else if (towerType === "Skywarden") {
+        if (t >= 2) range += 10; //just a place holder as we aslo need to add logic here or in its own function to caculate the range buff it gives
+    } 
+    //returns an object with the income, range, and sellRate for the given towerType and crosspath
+    return {
+         income: Math.round(income * 100) / 100, // Round to 2 decimal places
+         range: range, 
+         sellRate: sellRate 
+    }; 
 }
 /**
 • Loops through every monkey class and builds all 49 legal crosspath objects.
@@ -497,7 +511,7 @@ function getLegalUpgrades() {
     for (var fromId in boardMemory.towers) {
         if (boardMemory.towers[fromId] <= 0) continue;
         var cur = TOWER_CATALOG[fromId];
-        if (TOWER_BANS[cur.towerType]) continue; var prefix = cur.id.split("")[0];
+        if (TOWER_BANS[cur.towerType]) continue; var prefix = cur.id.split("_")[0];
         var nextIds = [
             prefix + "" + (cur.t + 1) + cur.m + cur.b,
             prefix + "" + cur.t + (cur.m + 1) + cur.b,
@@ -705,3 +719,6 @@ function buildWeightChart(r) {
     } chart.sort(function (a, b) { return b.weight - a.weight; });
     return chart;
 }
+
+// start the optimizer and run tests
+start();
