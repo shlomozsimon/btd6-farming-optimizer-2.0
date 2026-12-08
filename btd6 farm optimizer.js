@@ -1,5 +1,5 @@
 /*
-            ____  _____  ____    __   
+             ____  _____  ____    __   
             | __ )|_   _||  _ \  / /_  
             |  _ \  | |  | | | || '_ \ 
             | |_) | | |  | |_| || (_) |
@@ -12,6 +12,7 @@
           11/29/2026 - Combined Modules 1-4 into clean, modular JavaScript
                      - Moved all constants and global variables to the top
                      - Split complex math into small, easy-to-read subfunctions
+          12/7/2026  - fixed some bugs as well as verfied all the data inside the code is correct and up to date with the current version of the game (note: did not add bloonscrapper despite being a farming tower)
 */
 
 // ==================== 1. CONSTANTS ====================
@@ -385,22 +386,23 @@ function buildFullTowerCatalog() {
         for (var t = 0; t <= 5; t++) {
             for (var m = 0; m <= 5; m++) {
                 for (var b = 0; b <= 5; b++) {
-                    if (!isValidCrosspath(t, m, b)) continue; var id = cfg.prefix + "_" + t + m + b;
+                    if (!isValidCrosspath(t, m, b)) continue; 
+                    var id = cfg.prefix + "_" + t + m + b;
                     var maxTier = Math.max(t, m, b);
                     var stats = getCrosspathStats(towerType, t, m, b, cfg.range); catalog[id] = {
-                        id: id,
-                        towerType: towerType,
-                        path: t + "-" + m + "-" + b,
-                        name: t + "-" + m + "-" + b + " " + towerType,
-                        t: t, m: m, b: b,
-                        tier: maxTier,
-                        placement: cfg.placement,
-                        baseCost: sumPathCosts(cfg, t, m, b),
-                        baseIncome: stats.income,
-                        space: cfg.space,
-                        baseRange: stats.range,
-                        sellRate: stats.sellRate,
-                        isT5: (maxTier === 5)
+                        id: id, //stores an id that you can use for searching up a tower and looks like this "sky_400" for a 4-0-0 skywarden
+                        towerType: towerType, //store what tower it is
+                        path: t + "-" + m + "-" + b, //stores the tower corspath like this "4-0-0"
+                        name: t + "-" + m + "-" + b + " " + towerType, //stores the name and corsspath like this "4-0-0 Skywarden"
+                        t: t, m: m, b: b, //srore the value of the each path and each tier
+                        tier: maxTier, //store the highest tier of the tower
+                        placement: cfg.placement, //store the placement of the tower like "land", "water", or "hybrid"
+                        baseCost: sumPathCosts(cfg, t, m, b), //store the total cost of the tower and all of its upgrades
+                        baseIncome: stats.income, //store the base income of the tower
+                        space: cfg.space, //store the space of the tower
+                        baseRange: stats.range, //store the base range of the tower
+                        sellRate: stats.sellRate, //store the sell rate of the tower
+                        isT5: (maxTier === 5) //store whether the tower is at tier 5
                     };
                 }
             }
