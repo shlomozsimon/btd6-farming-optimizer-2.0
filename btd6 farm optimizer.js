@@ -1,7 +1,7 @@
 /*
              ____  _____  ____    __   
             | __ )|_   _||  _ \  / /_  
-            |  _ \  | |  | | | || '_ \ 
+            |  _ \  | |  | | | ||  _ \ 
             | |_) | | |  | |_| || (_) |
             |____/  |_|  |____/  \___/ 
 
@@ -13,6 +13,7 @@
                      - Moved all constants and global variables to the top
                      - Split complex math into small, easy-to-read subfunctions
           12/7/2026  - fixed some bugs as well as verfied all the data inside the code is correct and up to date with the current version of the game (note: did not add bloonscrapper despite being a farming tower)
+          12/10/2026 - update the range buff logic function
 */
 
 // ==================== 1. CONSTANTS ====================
@@ -455,7 +456,8 @@ function resetBoardMemory() {
     boardMemory.landUsed = 0;
     boardMemory.waterUsed = 0;
     boardMemory.towers = {};
-    boardMemory.protectedDefense = {}; for (var id in TOWER_CATALOG) {
+    boardMemory.protectedDefense = {}; 
+    for (var id in TOWER_CATALOG) {
         boardMemory.towers[id] = 0;
         boardMemory.protectedDefense[id] = 0;
     } boardMemory.hero = { id: HERO_CHOICE, placed: false, level: 3, xp: 1000 };
@@ -474,7 +476,7 @@ function getFreeSpace(placement) {
     return freeLand + freeWater;
 }
 /**
-• Counts how many towers of a given monkey class (e.g., "Banana Farm") are currently placed.
+• Counts how many towers of a given monkey class (e.g., "Banana Farm") are currently placed. 
 */
 function getTowerTypeCount(towerType) {
     var total = 0;
@@ -486,7 +488,7 @@ function getTowerTypeCount(towerType) {
     return total;
 }
 /**
-• Checks if any Tier 5 of a given tower class already exists on the board.
+• Checks if any Tier 5 of a given tower class already exists on the board. (note to self be more specific with the tier 5 not just tower and tier 5 but what path too)
 */
 function hasTier5OfClass(towerType) {
     for (var id in boardMemory.towers) {
@@ -513,15 +515,20 @@ function getLegalUpgrades() {
     for (var fromId in boardMemory.towers) {
         if (boardMemory.towers[fromId] <= 0) continue;
         var cur = TOWER_CATALOG[fromId];
-        if (TOWER_BANS[cur.towerType]) continue; var prefix = cur.id.split("_")[0];
+        if (TOWER_BANS[cur.towerType]) continue; 
+        var prefix = cur.id.split("_")[0]; //spits id into ["farm", "110"] and takes the first part which is the prefix for the tower type
+        // Generate the 3 possible 1-tier upgrades (top, mid, bot)
         var nextIds = [
             prefix + "" + (cur.t + 1) + cur.m + cur.b,
             prefix + "" + cur.t + (cur.m + 1) + cur.b,
             prefix + "" + cur.t + cur.m + (cur.b + 1)
-        ]; for (var i = 0; i < nextIds.length; i++) {
+        ];
+        // loops through the id and pairs it with the upgrades (id only stores leageal upgrades due to an early function called isValidCrosspath)
+        for (var i = 0; i < nextIds.length; i++) {
             var next = TOWER_CATALOG[nextIds[i]];
             if (!next) continue;
-            if (next.isT5 && hasTier5OfClass(next.towerType)) continue; upgrades.push({
+            if (next.isT5 && hasTier5OfClass(next.towerType)) continue; // Skip if a Tier 5 of this class already exists
+            upgrades.push({
                 fromId: fromId,
                 toId: next.id,
                 upgradeCost: next.baseCost - cur.baseCost,
@@ -532,48 +539,74 @@ function getLegalUpgrades() {
     return upgrades;
 }
 /**
-• Counts eligible Top-Path Mermonkey range stacks (max 3) for a target tower tier.
-• Rule: Mermonkey must be Tier 3+ and target tower must be the same tier or 1 tier below.
+• Counts eligible Top-Path Skywarden range stacks (max 3) for a target tower tier.
+• Rule: Skywarden must be top path Tier 1+ and target tower must be the same tier or 1 tier below.
 */
-function getMermonkeyRangeStacks(targetTier) {
+function getSkywardenRangeStacks(targetTier) {
     var stacks = 0;
     for (var id in boardMemory.towers) {
         var count = boardMemory.towers[id];
         if (count <= 0) continue;
         var spec = TOWER_CATALOG[id];
-        if (spec.towerType === "Mermonkey" && spec.t >= 3) {
-            if (targetTier <= spec.t && targetTier >= spec.t - 1) {
+        if (spec.towerType === "Skywarden" && spec.t >= 1) {
+            if (targetTier <= spec.t && targetTier >= spec.t + 1) {
                 stacks += count;
             }
         }
     }
-    return Math.min(RANGE_BUFFS.mermonkeyMaxStacks, stacks);
+    return Math.min(RANGE_BUFFS.skywardenMaxStacks, stacks);
 }
 /**
 • Calculates the final buffed range of a tower after applying all active range auras.
 */
 function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) {
-    var mult = 1.0;// 1. Top-Path Mermonkey stacks
-    mult += getMermonkeyRangeStacks(targetTier) * RANGE_BUFFS.mermonkeyPerStack;// 2. Village Bigger Radius (1-x-x+)
+    var mult = 1.0;
+
+    // 1. Top-Path Mermonkey stacks
+    mult += getSkywardenRangeStacks(targetTier) * RANGE_BUFFS.skywardenPerStack;
+
+    // 2. Village Bigger Radius (1-x-x+)
     for (var id in boardMemory.towers) {
         if (boardMemory.towers[id] > 0) {
-            var sp = TOWER_CATALOG[id];
-            if (sp.towerType === "Monkey Village" && sp.t >= 1) {
+            var mvs = TOWER_CATALOG[id]; //monkey village search
+            if (mvs.towerType === "Monkey Village") {
                 mult += RANGE_BUFFS.villageBiggerRadius;
                 break;
             }
         }
-    }// 3. Permanent Brew (5-x-x Alchemist)
-    if ((boardMemory.towers["alch_500"] || 0) + (boardMemory.towers["alch_520"] || 0) + (boardMemory.towers["alch_501"] || 0) > 0) {
-        mult += RANGE_BUFFS.alchPermaBrew;
-    }// 4. Support Temple (4-x-x) & True Sun God (5-x-x)
-    var hasTemple = (boardMemory.towers["super_400"] || 0) + (boardMemory.towers["super_420"] || 0) + (boardMemory.towers["super_402"] || 0) > 0;
-    var hasTSG = (boardMemory.towers["super_500"] || 0) + (boardMemory.towers["super_520"] || 0) + (boardMemory.towers["super_502"] || 0) > 0;
-    if (hasTemple || hasTSG) mult += RANGE_BUFFS.supportTemple;
-    if (hasTSG) mult += RANGE_BUFFS.trueSunGod;// 5. Middle-Path Desperado (Take Aim ability)
+    }
+    
+    // 3. Permanent Brew (5-x-x Alchemist)
+    for (var id in boardMemory.towers) {
+        if (boardMemory.towers[id] > 0) {
+            var pbs = TOWER_CATALOG[id]; //permanent brew search
+            if (pbs.towerType === "alcamist" && pbs.t >= 3 ) {
+                mult += RANGE_BUFFS.permanentBrew;
+                break;
+            }
+        }
+    }
+    
+    // 4. Support Temple (4-x-x) & True Sun God (5-x-x)
+    for (var id in boardMemory.towers) {
+        if (boardMemory.towers[id] > 0) {
+            var TSGS = TOWER_CATALOG[id]; //TSG search
+            if (TSGS.towerType === "supermonkey" && TSGS.t === 4 ) {
+                mult += RANGE_BUFFS.supportTemple;
+                break;
+            }else if (TSGS.towerType === "supermonkey" && TSGS.t === 5 ) {
+                mult += RANGE_BUFFS.trueSunGod;
+                break;
+            }                   
+        }
+    }
+    
+    // 5. Middle-Path Desperado (Take Aim ability)
     var hasMidDesp = (boardMemory.towers["desp_040"] || 0) + (boardMemory.towers["desp_140"] || 0) + (boardMemory.towers["desp_240"] || 0) +
         (boardMemory.towers["desp_041"] || 0) + (boardMemory.towers["desp_042"] || 0) + (boardMemory.towers["desp_050"] || 0) > 0;
-    if (useDesperadoAbility && hasMidDesp) mult += RANGE_BUFFS.desperadoTakeAim;// 6. Obyn Lv 5+ (+40% Druid range)
+    if (useDesperadoAbility && hasMidDesp) mult += RANGE_BUFFS.desperadoTakeAim;
+    
+    // 6. Obyn Lv 5+ (+40% Druid range)
     if (isDruid && boardMemory.hero.id === "Obyn" && boardMemory.hero.placed && boardMemory.hero.level >= 5) {
         mult += RANGE_BUFFS.obynDruidRange;
     } return Math.round(baseRange * mult * 10) / 10;
