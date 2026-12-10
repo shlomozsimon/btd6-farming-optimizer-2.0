@@ -51,7 +51,7 @@ var PACKING_EFFICIENCY = 0.78;       // Circle-packing efficiency (78% of area c
 
 // --- Range Buff Multipliers ---
 var RANGE_BUFFS = {
-    skywardenPerStack: 0.12,   // +12% range per Top-Path Mermonkey stack
+    skywardenPerStack: 3,   // +3 units of range per Top-Path Mermonkey stack
     skywardenMaxStacks: 3,     // Maximum of 3 skywarden range stacks
     villageBiggerRadius: 0.10, // +10% range from 1-x-x Monkey Village
     alchStrongerStim: 0.10,    // +10% range from 4-x-x Alchemist
@@ -561,9 +561,10 @@ function getSkywardenRangeStacks(targetTier) {
 */
 function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) {
     var mult = 1.0;
+    var add = 0.0;
 
     // 1. Top-Path Mermonkey stacks
-    mult += getSkywardenRangeStacks(targetTier) * RANGE_BUFFS.skywardenPerStack;
+    add += getSkywardenRangeStacks(targetTier) * RANGE_BUFFS.skywardenPerStack;
 
     // 2. Village Bigger Radius (1-x-x+)
     for (var id in boardMemory.towers) {
@@ -595,7 +596,7 @@ function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) 
                 mult += RANGE_BUFFS.supportTemple;
                 break;
             }else if (TSGS.towerType === "supermonkey" && TSGS.t === 5 ) {
-                mult += RANGE_BUFFS.trueSunGod;
+                mult += RANGE_BUFFS.trueSunGod + RANGE_BUFFS.supportTemple;
                 break;
             }                   
         }
@@ -608,8 +609,11 @@ function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) 
     
     // 6. Obyn Lv 5+ (+40% Druid range)
     if (isDruid && boardMemory.hero.id === "Obyn" && boardMemory.hero.placed && boardMemory.hero.level >= 5) {
-        mult += RANGE_BUFFS.obynDruidRange;
-    } return Math.round(baseRange * mult * 10) / 10;
+        add += RANGE_BUFFS.obynDruidRange;
+    }
+
+    // 7. Return final effective range
+    return Math.round(baseRange * mult) + add;
 }
 /**
 • Estimates how many target towers (Farms or Druids) fit inside an effective radius.
