@@ -44,6 +44,8 @@ var FARM_VILLAGE_MK_DISCOUNT = 0.93; // 5% Better Deals MK + 2% Flat Pack MK = 7
 var BASE_SELL_RATE = 0.77;           // Standard sellback rate (70% base + 7% MK)
 var SALVAGE_SELL_RATE = 0.87;        // Bottom-path Banana Salvage sellback rate (+10%)
 var MAX_SELL_RATE = 0.95;            // Hard cap on sellback rate in BTD6 (95%)
+var favoredCount = 0;                // Counter for Favored Trades stacks
+var maxFavoredCount = 3;             // Maximum of 3 Favored Trades stacks
 var villagePerstacks = 0;            // Counter for village discount stacks
 var villagesmaxtacks = 3;            // Maximum of 3 village discount stacks
 // --- Weight & Space Valuation Constants ---
@@ -690,14 +692,29 @@ function getEffectiveCost(baseCost, towerType) {
 • Calculates live sellback rate S_{rate} including Favored Trades stacks (capped at 95%).
 */
 function getEffectiveSellRate(baseSellRate) {
-    var favoredCount = (boardMemory.towers["boat_004"] || 0) + (boardMemory.towers["boat_204"] || 0) + (boardMemory.towers["boat_024"] || 0);
-    return Math.min(MAX_SELL_RATE, baseSellRate + (favoredCount * 0.10));
+    for (var id in boardMemory.towers) {
+        if (boardMemory.towers[id] > 0) {
+            var BS = TOWER_CATALOG[id]; //baot search
+            if (BS.towerType === "boat" && BS.b >= 4 ) {
+                favoredCount++;
+                if (favoredCount >= maxFavoredCount) {
+                    break;
+                }
+            }                   
+        }
+    }
+
+    return Math.min(MAX_SELL_RATE, baseSellRate + (favoredCount * 0.04));
 }
 /**
 • Subfunction 1: Calculates Discount-Adjusted Marginal Net Value V_{i,r} = (dIncome * R_rem) + (C * S_rate) - C.
++ -adIncome = additional income per round from the tower or upgrade
++ -cost = the cost of the tower or upgrade
++ -sellRate = the effective sellback rate for the tower or upgrade
++ -rRem = remaining rounds until the next boss event
 */
-function calcMarginalNetValue(dIncome, cost, sellRate, rRem) {
-    return (dIncome * rRem) + (cost * sellRate) - cost;
+function calcMarginalNetValue(adIncome, cost, sellRate, rRem) {
+    return (adIncome * rRem) + (cost * sellRate) - cost;
 }
 /**
 • Subfunction 2: Calculates Unified Efficiency Score U combining Cash ROI and Space Yield via alpha.
@@ -790,6 +807,29 @@ function buildWeightChart(r) {
         });
     } chart.sort(function (a, b) { return b.weight - a.weight; });
     return chart;
+}
+
+//------------------------------- helper functions ------------------------------
+
+//note still need to work on the logic of this function but im planning to use it to replace all the looping throught towers in memory are increase the specific perpourse then return that
+function countMatchingTowers(towerType, path, minTier, maxStacks) {
+    var total = 0;
+    for (var id in boardMemory.towers) {
+        var count = boardMemory.towers[id];
+        if (count <= 0) continue;
+
+        var spec = TOWER_CATALOG[id];
+        if (spec.towerType !== towerType) continue;
+
+        var tierVal = (path === "any") ? spec.tier : spec[path];
+        if (tierVal >= minTier) {
+            total += count;
+            if (total >= maxStacks) {
+                return maxStacks;
+            }
+        }
+    }
+    return total;
 }
 
 // start the optimizer and run tests
