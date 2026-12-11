@@ -14,6 +14,7 @@
                      - Split complex math into small, easy-to-read subfunctions
           12/7/2026  - fixed some bugs as well as verfied all the data inside the code is correct and up to date with the current version of the game (note: did not add bloonscrapper despite being a farming tower)
           12/10/2026 - update the range buff logic function
+                     - reworked discount logic to be more accurate and reflect the current state of the game
 */
 
 // ==================== 1. CONSTANTS ====================
@@ -43,7 +44,8 @@ var FARM_VILLAGE_MK_DISCOUNT = 0.93; // 5% Better Deals MK + 2% Flat Pack MK = 7
 var BASE_SELL_RATE = 0.77;           // Standard sellback rate (70% base + 7% MK)
 var SALVAGE_SELL_RATE = 0.87;        // Bottom-path Banana Salvage sellback rate (+10%)
 var MAX_SELL_RATE = 0.95;            // Hard cap on sellback rate in BTD6 (95%)
-
+var villagePerstacks = 0;            // Counter for village discount stacks
+var villagesmaxtacks = 3;            // Maximum of 3 village discount stacks
 // --- Weight & Space Valuation Constants ---
 var SHADOW_PRICE_PER_SPACE = 25.0;   // Virtual dollar value of 1 unit of map space (~$22,012 BRF / 900 space)
 var CONGESTION_EXPONENT = 2;         // Exponent k for map congestion curve: alpha = (Used / Max)^k
@@ -578,25 +580,17 @@ function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) 
     }
     
     // 3. Permanent Brew (5-x-x Alchemist)
-    for (var id in boardMemory.towers) {
-        if (boardMemory.towers[id] > 0) {
-            var pbs = TOWER_CATALOG[id]; //permanent brew search
-            if (pbs.towerType === "alcamist" && pbs.t >= 3 ) {
-                mult += RANGE_BUFFS.permanentBrew;
-                break;
-            }
-        }
-    }
+    
     
     // 4. Support Temple (4-x-x) & True Sun God (5-x-x)
     for (var id in boardMemory.towers) {
         if (boardMemory.towers[id] > 0) {
             var TSGS = TOWER_CATALOG[id]; //TSG search
-            if (TSGS.towerType === "supermonkey" && TSGS.t === 4 ) {
+            if (TSGS.towerType === "supermonkey" && TSGS.t >= 4 ) {
                 mult += RANGE_BUFFS.supportTemple;
-                break;
-            }else if (TSGS.towerType === "supermonkey" && TSGS.t === 5 ) {
-                mult += RANGE_BUFFS.trueSunGod + RANGE_BUFFS.supportTemple;
+                if(TSGS.t === 5){
+                    mult += RANGE_BUFFS.trueSunGod + RANGE_BUFFS.supportTemple;
+                }
                 break;
             }                   
         }
@@ -617,19 +611,22 @@ function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) 
 }
 /**
 • Estimates how many target towers (Farms or Druids) fit inside an effective radius.
+* note i plan to replace this system with acordianite system to better and more acuratly caculate how many towers are in which range to see make decisons.
 */
 function calcTowersInRange(effectiveRadius, targetFootprint) {
     var targetRad = (targetFootprint >= 900) ? 15 : (targetFootprint >= 400 ? 10 : 4);
-    return Math.floor(PACKING_EFFICIENCY * Math.pow(effectiveRadius / targetRad, 2));
+    return Math.floor(PACKING_EFFICIENCY * Math.pow(effectiveRadius / targetRad, 2)); //finds the area of pi * r^2 to find the area to see how many tower can fit into that range
 }
 // ==================== 7. WEIGHT & VALUATION SUBFUNCTIONS ====================
 /**
-• Returns remaining rounds until the next upcoming Boss Event target (39, 59, 79, 99, 119).
+• Returns remaining rounds until the next upcoming Boss Event target (39, 59, 79, 99, 119), so we can use this to caculate how many rounds we have left to make money before the next boss round.
 */
 function getRemainingBossRounds(r) {
     for (var i = 0; i < BOSS_ROUNDS.length; i++) {
         if (r <= BOSS_ROUNDS[i]) return Math.max(1, BOSS_ROUNDS[i] - r);
     }
+
+    //returns 1 if no valid answer to next boss round (itheir its currently a boss round or no boss rounds left)
     return 1;
 }
 /**
@@ -637,21 +634,57 @@ function getRemainingBossRounds(r) {
 */
 function getCongestionAlpha(placement) {
     var landRatio = Math.min(1.0, boardMemory.landUsed / MAX_LAND_SPACE);
-    var waterRatio = Math.min(1.0, boardMemory.waterUsed / MAX_WATER_SPACE); var fillRatio = landRatio;
-    if (placement === "water") fillRatio = waterRatio;
-    else if (placement === "hybrid") fillRatio = Math.min(landRatio, waterRatio); return Math.pow(fillRatio, CONGESTION_EXPONENT);
+    var waterRatio = Math.min(1.0, boardMemory.waterUsed / MAX_WATER_SPACE); 
+
+    //defualts to land ratio and replaces it with water ratio if the placement is water or hybrid
+    var fillRatio = landRatio;
+    if (placement === "water") { 
+        fillRatio = waterRatio;
+    }else if (placement === "hybrid"){
+        fillRatio = Math.min(landRatio, waterRatio);
+    } 
+
+    //returns (space used / total space) ^ k, where k is the congestion exponent (default 2.0)
+    return Math.pow(fillRatio, CONGESTION_EXPONENT);
 }
 /**
 • Calculates final purchase/upgrade cost C_{i,r} after difficulty, MK, and active aura discounts.
 */
 function getEffectiveCost(baseCost, towerType) {
     var diffMult = DIFFICULTY_MULTIPLIERS[DIFFICULTY] || 1.0;
-    var mkMult = (towerType === "Banana Farm" || towerType === "Monkey Village") ? FARM_VILLAGE_MK_DISCOUNT : 1.0; var auraMult = 1.0;
-    var hasVillage = ((boardMemory.towers["village_002"] || 0) + (boardMemory.towers["village_104"] || 0) + (boardMemory.towers["village_105"] || 0)) > 0;
-    var hasTemple = ((boardMemory.towers["super_400"] || 0) + (boardMemory.towers["super_420"] || 0) + (boardMemory.towers["super_402"] || 0)) > 0;
-    var hasTSG = ((boardMemory.towers["super_500"] || 0) + (boardMemory.towers["super_520"] || 0) + (boardMemory.towers["super_502"] || 0)) > 0; if (hasVillage) auraMult *= 0.85;
-    if (hasTemple || hasTSG) auraMult *= 0.80;
-    if (hasTSG) auraMult *= 0.80; return Math.round(baseCost * diffMult * mkMult * auraMult);
+    var mkMult = (towerType === "Banana Farm" || towerType === "Monkey Village") ? FARM_VILLAGE_MK_DISCOUNT : 1.0; 
+    var auraMult = 1.0;
+    for (var id in boardMemory.towers) {
+        if (boardMemory.towers[id] > 0) {
+            var mvs = TOWER_CATALOG[id]; 
+            if (mvs.towerType === "monkey village" && mvs.b >= 1 ) {
+                auraMult *= 0.90;
+                if(mvs.b >= 2){
+                    auraMult *= 0.95;
+                    villagePerstacks++;
+                    if (villagePerstacks >= villageMaxStacks) {
+                        break;
+                    }
+                }else{
+                    break;
+                }
+            }
+        }
+    }
+    for (var id in boardMemory.towers) {
+        if (boardMemory.towers[id] > 0) {
+            var TSGS = TOWER_CATALOG[id]; //TSG search
+            if (TSGS.towerType === "supermonkey" && TSGS.t >= 4 ) {
+                auraMult *= 0.80;
+                if(TSGS.t === 5){
+                    auraMult *= 0.80;
+                }
+                break;
+            }                   
+        }
+    }
+   
+    return Math.round(baseCost * diffMult * mkMult * auraMult);
 }
 /**
 • Calculates live sellback rate S_{rate} including Favored Trades stacks (capped at 95%).
