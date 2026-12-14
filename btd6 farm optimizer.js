@@ -708,21 +708,22 @@ function getEffectiveSellRate(baseSellRate) {
 }
 /**
 • Subfunction 1: Calculates Discount-Adjusted Marginal Net Value V_{i,r} = (dIncome * R_rem) + (C * S_rate) - C.
-+ -adIncome = additional income per round from the tower or upgrade
-+ -cost = the cost of the tower or upgrade
-+ -sellRate = the effective sellback rate for the tower or upgrade
-+ -rRem = remaining rounds until the next boss event
+* -adIncome = additional income per round from the tower or upgrade
+* -cost = the cost of the tower or upgrade
+* -sellRate = the effective sellback rate for the tower or upgrade
+* -rRem = remaining rounds until the next boss event
 */
 function calcMarginalNetValue(adIncome, cost, sellRate, rRem) {
     return (adIncome * rRem) + (cost * sellRate) - cost;
 }
 /**
 • Subfunction 2: Calculates Unified Efficiency Score U combining Cash ROI and Space Yield via alpha.
+* perpuse when map fills up the algorithem will start taking space into more consideration then acutal ROI
 */
-function calcUnifiedScore(amortizedYield, cost, dSpace, alpha) {
-    var cashROI = amortizedYield / Math.max(1, cost);
-    var spaceScore = (dSpace > 0) ? (amortizedYield / (dSpace * SHADOW_PRICE_PER_SPACE)) : (cashROI * 1.5);
-    return ((1 - alpha) * cashROI) + (alpha * spaceScore);
+function calcUnifiedScore(averageYield, cost, dSpace, alpha) {
+    var cashROI = averageYield / Math.max(1, cost); // does somthing realy simalor to colcMarginalNetValue
+    var spaceScore = (dSpace > 0) ? (averageYield / (dSpace * SHADOW_PRICE_PER_SPACE)) : (cashROI * 1.5); //if it takes up space then it does averageYield / (dSpace * SHADOW_PRICE_PER_SPACE) if it is upgrading instead and therofore not increaseing the amount space used it gets a 1.5X bonuse 
+    return ((1 - alpha) * cashROI) + (alpha * spaceScore); //returns the alpha score (alpha is used for caulating space effcencie (curently set to $25 for each space unite))
 }
 /**
 • Master Weight Evaluator: Combines V_{i,r}, alpha, and U for any build, upgrade, or sell action.
