@@ -749,7 +749,7 @@ function evaluateActionWeight(params, r) {
     var netValue = calcMarginalNetValue(params.dIncome, params.cost, params.sellRate, RRTB);
     if (netValue <= 0) {
         return { netValue: Math.round(netValue), alpha: Math.round(alpha * 1000) / 1000, unifiedWeight: 0 };
-    } var avergeIncomePerRound = netValue / rRem;
+    } var avergeIncomePerRound = netValue / RRTB;
     var uScore = calcUnifiedScore(avergeIncomePerRound, params.cost, params.dSpace, alpha); 
     return {
         netValue: Math.round(netValue),
