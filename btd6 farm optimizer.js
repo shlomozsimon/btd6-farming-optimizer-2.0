@@ -727,24 +727,31 @@ function calcUnifiedScore(averageYield, cost, dSpace, alpha) {
 }
 /**
 • Master Weight Evaluator: Combines V_{i,r}, alpha, and U for any build, upgrade, or sell action.
+* params - sn onject of the tower we are curetly looking at
 */
 function evaluateActionWeight(params, r) {
-    var rRem = getRemainingBossRounds(r);
-    var alpha = getCongestionAlpha(params.placement); if (params.actionType === "SELL") {
+    var RRTB = getRemainingBossRounds(r); //remainging rounds till boss
+    var alpha = getCongestionAlpha(params.placement); 
+    if (params.actionType === "SELL") {
         var cashRecovered = Math.abs(params.cost);
         var spaceCredit = Math.abs(params.dSpace) * SHADOW_PRICE_PER_SPACE * alpha;
-        var sellNetVal = (params.dIncome * rRem) + cashRecovered + spaceCredit;
-        if (sellNetVal <= 0) return { netValue: sellNetVal, alpha: alpha, unifiedWeight: -1 };
-        return {
-            netValue: Math.round(sellNetVal),
-            alpha: Math.round(alpha * 1000) / 1000,
-            unifiedWeight: Math.round((sellNetVal / Math.max(1, cashRecovered)) * 10000) / 10000
-        };
-    } var netValue = calcMarginalNetValue(params.dIncome, params.cost, params.sellRate, rRem);
+        var sellNetVal = cashRecovered + spaceCredit - (params.dIncome * RRTB);
+        if (sellNetVal <= 0){
+            return { netValue: sellNetVal, alpha: alpha, unifiedWeight: -1 };
+        }else{
+            return {
+                netValue: Math.round(sellNetVal),
+                alpha: Math.round(alpha * 1000) / 1000,
+                unifiedWeight: Math.round((sellNetVal / Math.max(1, cashRecovered)) * 10000) / 10000
+            };
+        }
+    }
+    var netValue = calcMarginalNetValue(params.dIncome, params.cost, params.sellRate, RRTB);
     if (netValue <= 0) {
         return { netValue: Math.round(netValue), alpha: Math.round(alpha * 1000) / 1000, unifiedWeight: 0 };
-    } var amortizedYield = netValue / rRem;
-    var uScore = calcUnifiedScore(amortizedYield, params.cost, params.dSpace, alpha); return {
+    } var avergeIncomePerRound = netValue / rRem;
+    var uScore = calcUnifiedScore(avergeIncomePerRound, params.cost, params.dSpace, alpha); 
+    return {
         netValue: Math.round(netValue),
         alpha: Math.round(alpha * 1000) / 1000,
         unifiedWeight: Math.round(uScore * 10000) / 10000
@@ -752,31 +759,31 @@ function evaluateActionWeight(params, r) {
 }
 /**
 • Builds and sorts a complete Weight Chart of sample builds and legal upgrades for round r.
+* note druids need a complete rework once i set up the cordinate system were also checks for things like farms tier upgrade
 */
 function buildWeightChart(r) {
     var chart = [];
     var sampleIds = [
         "farm_200", "farm_202", "farm_023", "farm_230", "farm_420",
         "druid_040", "druid_041", "boat_003", "boat_004", "sniper_040", "super_420"
-    ]; for (var i = 0; i < sampleIds.length; i++) {
+    ]; 
+    for (var i = 0; i < sampleIds.length; i++) {
         var spec = TOWER_CATALOG[sampleIds[i]];
-        if (!spec || TOWER_BANS[spec.towerType]) continue; var effCost = getEffectiveCost(spec.baseCost, spec.towerType);
+        if (!spec || TOWER_BANS[spec.towerType]) continue; 
+        var effCost = getEffectiveCost(spec.baseCost, spec.towerType);
         var effSell = getEffectiveSellRate(spec.sellRate);
-        var totalIncome = spec.baseIncome;// Add dynamic range-packed Druid synergy if evaluating a Druid
+        var totalIncome = spec.baseIncome; // Add dynamic range-packed Druid synergy if evaluating a Druid
         if (spec.towerType === "Druid Monkey" && spec.m >= 4) {
             var totFarms = getTowerTypeCount("Banana Farm");
             var effRad = getEffectiveRange(spec.baseRange, spec.tier, true, false);
             var maxFarms = Math.min(24, calcTowersInRange(effRad, 900));
             var obynMult = (boardMemory.hero.id === "Obyn" && boardMemory.hero.placed && boardMemory.hero.level >= 5) ? 1.5 : 1.0;
             totalIncome = (spec.baseIncome + Math.min(totFarms, maxFarms) * 80) * obynMult;
-        } var res = evaluateActionWeight({
-            actionType: "BUILD",
-            cost: effCost,
-            dIncome: totalIncome,
-            dSpace: spec.space,
-            placement: spec.placement,
-            sellRate: effSell
-        }, r); chart.push({
+        }
+        //in charge of seeing if it worth it to buy
+        var res = evaluateActionWeight({actionType: "BUILD", cost: effCost, dIncome: totalIncome, dSpace: spec.space, placement: spec.placement, sellRate: effSell}, r);
+        //charts will store our historical data 
+        chart.push({
             action: "Build " + spec.name,
             cost: effCost,
             income: Math.round(totalIncome),
@@ -785,19 +792,17 @@ function buildWeightChart(r) {
             netValue: res.netValue,
             weight: res.unifiedWeight
         });
-    } var upgrades = getLegalUpgrades();
+    }
+    // in charge of seeing if its worth it to upgrade
+    var upgrades = getLegalUpgrades();
     for (var u = 0; u < upgrades.length; u++) {
         var upg = upgrades[u];
         var toSpec = TOWER_CATALOG[upg.toId];
         var upgCost = getEffectiveCost(upg.upgradeCost, toSpec.towerType);
-        var upgSell = getEffectiveSellRate(toSpec.sellRate); var upgRes = evaluateActionWeight({
-            actionType: "UPGRADE",
-            cost: upgCost,
-            dIncome: upg.dIncome,
-            dSpace: 0,
-            placement: toSpec.placement,
-            sellRate: upgSell
-        }, r); chart.push({
+        var upgSell = getEffectiveSellRate(toSpec.sellRate); 
+        var upgRes = evaluateActionWeight({actionType: "UPGRADE", cost: upgCost, dIncome: upg.dIncome, dSpace: 0, placement: toSpec.placement, sellRate: upgSell}, r); 
+        //charts will store our historical data
+        chart.push({
             action: "Upgrade " + TOWER_CATALOG[upg.fromId].path + " -> " + toSpec.name,
             cost: upgCost,
             income: Math.round(upg.dIncome),
@@ -806,7 +811,9 @@ function buildWeightChart(r) {
             netValue: upgRes.netValue,
             weight: upgRes.unifiedWeight
         });
-    } chart.sort(function (a, b) { return b.weight - a.weight; });
+    }
+    //sort all options from highest wieght to lowest weight
+    chart.sort(function (a, b) { return b.weight - a.weight; });
     return chart;
 }
 
