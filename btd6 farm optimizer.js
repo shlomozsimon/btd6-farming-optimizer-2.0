@@ -588,7 +588,7 @@ function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) 
     for (var id in boardMemory.towers) {
         if (boardMemory.towers[id] > 0) {
             var TSGS = TOWER_CATALOG[id]; //TSG search
-            if (TSGS.towerType === "supermonkey" && TSGS.t >= 4 ) {
+            if (TSGS.towerType === "Super Monkey" && TSGS.t >= 4 ) {
                 mult += RANGE_BUFFS.supportTemple;
                 if(TSGS.t === 5){
                     mult += RANGE_BUFFS.trueSunGod + RANGE_BUFFS.supportTemple;
@@ -659,7 +659,7 @@ function getEffectiveCost(baseCost, towerType) {
     for (var id in boardMemory.towers) {
         if (boardMemory.towers[id] > 0) {
             var mvs = TOWER_CATALOG[id]; 
-            if (mvs.towerType === "monkey village" && mvs.b >= 1 ) {
+            if (mvs.towerType === "Monkey Village" && mvs.b >= 1 ) {
                 auraMult *= 0.90;
                 if(mvs.b >= 2){
                     auraMult *= 0.95;
@@ -676,7 +676,7 @@ function getEffectiveCost(baseCost, towerType) {
     for (var id in boardMemory.towers) {
         if (boardMemory.towers[id] > 0) {
             var TSGS = TOWER_CATALOG[id]; //TSG search
-            if (TSGS.towerType === "supermonkey" && TSGS.t >= 4 ) {
+            if (TSGS.towerType === "Super Monkey" && TSGS.t >= 4 ) {
                 auraMult *= 0.80;
                 if(TSGS.t === 5){
                     auraMult *= 0.80;
