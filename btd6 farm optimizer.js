@@ -15,45 +15,71 @@
           12/7/2026  - fixed some bugs as well as verfied all the data inside the code is correct and up to date with the current version of the game (note: did not add bloonscrapper despite being a farming tower)
           12/10/2026 - update the range buff logic function
                      - reworked discount logic to be more accurate and reflect the current state of the game
+          12/24/2026 - started on fixing a few knowen bugs aa well as start the set up for mk
+                     - had AI add documentation so it might not be 100% acurate i will continue to fix it if i find any issues in the future
 */
 
 // ==================== 1. CONSTANTS ====================
 
 // --- Game & Map Settings ---
+/** @type {string} Active game difficulty used by cost calculations. */
 var DIFFICULTY = "Hard";        // Game difficulty: "Easy", "Medium", "Hard", or "Impoppable"
+/** @type {string} Hero selected for this simulation. */
 var HERO_CHOICE = "Obyn";       // Active hero: "Obyn", "Benjamin", "Geraldo", or "None"
+/** @type {string} Round set whose RBE overrides are applied by getRoundData. */
 var ROUND_MODE = "Bloonarius";  // Wave set: "Standard", "ABR", "Bloonarius", "Lych", "Vortex", "Dreadbloon", "Phayze", "Blastapopoulos"
+/** @type {number} Fraction of eligible bloons captured by income-generating traps or effects. */
 var CAPTURE_RATE = 0.25;        // Percent of bloons captured by traps/alchemists (0.25 = 25%)
-var STARTING_CASH = 1200;       // Starting money on Round 1 ($1,000 base + $200 More Cash MK)
+/** @type {number} Base cash available when the simulation begins. */
+var STARTING_CASH = 1000;       // Starting money on Round 1
+/** @type {number} Number of co-op players; shared cash calculations are divided by this value. */
+var COOP_PLAYERS = 1;           // amount of co-op players there are (effects trade empire and debt)
 
 // --- Map Footprint Limits ---
+/** @type {number} Total modeled land-placement capacity of the map. */
 var MAX_LAND_SPACE = 56800;     // Maximum land space units on a standard map
+/** @type {number} Total modeled water-placement capacity of the map. */
 var MAX_WATER_SPACE = 2560;     // Maximum water space units on a standard map
 
 // --- Boss Target Rounds (1 round before each Boss spawns) ---
+/** @type {number[]} Rounds immediately before each boss spawn, used as investment deadlines. */
 var BOSS_ROUNDS = [39, 59, 79, 99, 119]; // Round 40 = Tier 1 Boss, Round 60 = Tier 2 Boss, Round 80 = Tier 3 Boss, Round 100 = Tier 4 Boss, Round 120 = Tier 5 Boss
 
 // --- Pricing & Sellback Multipliers ---
+/** @type {Object<string, number>} Cost multipliers keyed by game difficulty. */
 var DIFFICULTY_MULTIPLIERS = {
     "Easy": 0.85,
     "Medium": 1.00,
     "Hard": 1.08,
     "Impoppable": 1.20
 };
+/** @type {number} Combined multiplier for the modeled Farm/Village Monkey Knowledge discounts. */
 var FARM_VILLAGE_MK_DISCOUNT = 0.93; // 5% Better Deals MK + 2% Flat Pack MK = 7% off (0.93x)
+/** @type {number} Default tower sellback fraction before tower-specific bonuses. */
 var BASE_SELL_RATE = 0.77;           // Standard sellback rate (70% base + 7% MK)
+/** @type {number} Sellback fraction used for Banana Farm crosspaths with Banana Salvage. */
 var SALVAGE_SELL_RATE = 0.87;        // Bottom-path Banana Salvage sellback rate (+10%)
+/** @type {number} Maximum sellback fraction permitted by the simulation. */
 var MAX_SELL_RATE = 0.95;            // Hard cap on sellback rate in BTD6 (95%)
+/** @type {number} Running count of Favored Trades bonuses detected during sell-rate evaluation. */
 var favoredCount = 0;                // Counter for Favored Trades stacks
+/** @type {number} Maximum Favored Trades bonus stacks included in the sell-rate calculation. */
 var maxFavoredCount = 3;             // Maximum of 3 Favored Trades stacks
+/** @type {number} Running count of village discount stacks detected during cost evaluation. */
 var villagePerstacks = 0;            // Counter for village discount stacks
+/** @type {number} Maximum village discount stacks intended by the current configuration. */
 var villagesmaxtacks = 3;            // Maximum of 3 village discount stacks
+
 // --- Weight & Space Valuation Constants ---
+/** @type {number} Estimated cash-equivalent value assigned to one unit of map space. */
 var SHADOW_PRICE_PER_SPACE = 25.0;   // Virtual dollar value of 1 unit of map space (~$22,012 BRF / 900 space)
+/** @type {number} Exponent controlling how quickly map congestion increases as placement space fills. */
 var CONGESTION_EXPONENT = 2;         // Exponent k for map congestion curve: alpha = (Used / Max)^k
+/** @type {number} Estimated fraction of a circular area that can be occupied by target towers. */
 var PACKING_EFFICIENCY = 0.78;       // Circle-packing efficiency (78% of area can be filled by circles)
 
 // --- Range Buff Multipliers ---
+/** @type {Object<string, number>} Configured range bonuses and maximum stack counts used by getEffectiveRange. */
 var RANGE_BUFFS = {
     skywardenPerStack: 3,   // +3 units of range per Top-Path Mermonkey stack
     skywardenMaxStacks: 3,     // Maximum of 3 skywarden range stacks
@@ -68,6 +94,12 @@ var RANGE_BUFFS = {
 
 // --- Base Tower Costs & Dimensions (Medium Difficulty) ---
 // Each entry stores: prefix, placement ("land"/"water"/"hybrid"), space, baseRange, base cost, and 5 tier costs per path
+/**
+ * Base configuration for every modeled income/support tower.
+ * Each entry contains its catalog prefix, placement type, footprint, base range,
+ * medium-difficulty base price, and per-tier upgrade prices for all three paths.
+ * @type {Object<string, Object>}
+ */
 var TOWER_BASE_COSTS = {
     "Banana Farm": {
         prefix: "farm", placement: "land", space: 900, range: 40, base: 1250,
@@ -138,15 +170,78 @@ var TOWER_BASE_COSTS = {
 };
 
 // --- Hero Base Stats ---
+/** @type {Object<string, Object>} Base placement and stat data for supported heroes. */
 var HERO_CATALOG = {
     "Obyn": { name: "Obyn Greenfoot", baseCost: 650, space: 49, baseRange: 43, placement: "land" },
     "Benjamin": { name: "Benjamin", baseCost: 1200, space: 49, baseRange: 30, placement: "land" },
     "Geraldo": { name: "Geraldo", baseCost: 700, space: 49, baseRange: 38, placement: "land" }
 };
 
+// ==================== 2. GLOBAL VARIABLES ====================
+
+// --- Tower Bans & Upgrade Restrictions ---
+
+/**
+ * Controls which towers and upgrade paths the optimizer is allowed to use.
+ *
+ * Each tower has four restriction settings:
+ * - tower: Set to true to completely ban the tower from being used.
+ * - top: Highest permitted upgrade tier on the top path (0-5).
+ * - middle: Highest permitted upgrade tier on the middle path (0-5).
+ * - bottom: Highest permitted upgrade tier on the bottom path (0-5).
+ *
+ * Setting a path limit to 0 prevents upgrades on that path.
+ * Setting a path limit to 5 allows the path to reach Tier 5.
+ *
+ * @type {Object<string, {tower: boolean, top: number, middle: number, bottom: number}>}
+ */
+var TOWER_BANS = {
+    "Banana Farm": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Druid Monkey": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Monkey Village": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Monkey Buccaneer": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Sniper Monkey": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Engineer Monkey": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Alchemist Monkey": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Heli Pilot": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Desperado": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Super Monkey": {tower: false, top: 5, middle: 5, bottom: 5},
+    "Skywarden": {tower: false, top: 5, middle: 5, bottom: 5}
+};
+
+/**
+ * Sets the maximum number of each tower type that the optimizer is allowed
+ * to place on the map.
+ *
+ * The key must match the tower's name in TOWER_BASE_COSTS.
+ * A value of 999 effectively allows unlimited placement for normal simulations.
+ *
+ * @type {Object<string, number>}
+ */
+var TOWER_LIMIT = {
+    "Banana Farm": 999,
+    "Druid Monkey": 999,
+    "Monkey Village": 999,
+    "Monkey Buccaneer": 999,
+    "Sniper Monkey": 999,
+    "Engineer Monkey": 999,
+    "Alchemist Monkey": 999,
+    "Heli Pilot": 999,
+    "Desperado": 999,
+    "Super Monkey": 999,
+    "Skywarden": 999,
+    "glaobal": 999
+};
+
 // --- Standard Rounds 1-120 Wave Table ---
 // Format: [baseRBE, roundDurationSeconds, leadBloonCount, moabLayerRBE]
 // Index 0 is null so Round 1 is at index 1
+/**
+ * Standard-mode round data indexed directly by round number.
+ * Each populated entry is [base RBE, duration in seconds, lead count, MOAB-layer RBE].
+ * Index zero is intentionally null so that round N is stored at index N.
+ * @type {Array<null|number[]>}
+ */
 var BASE_ROUNDS = [null,
     [20, 17.5, 0, 0], [35, 19.0, 0, 0], [35, 16.7, 0, 0], [73, 17.3, 0, 0], [59, 16.5, 0, 0],
     [45, 18.7, 0, 0], [75, 26.8, 0, 0], [92, 28.9, 0, 0], [90, 19.0, 0, 0], [204, 48.0, 0, 0],
@@ -176,6 +271,7 @@ var BASE_ROUNDS = [null,
 
 // --- Game Mode RBE Overrides ---
 //note: the abr data is only place holder for now
+/** @type {Object<string, Object<number, number>>} Per-mode round RBE overrides; missing rounds use BASE_ROUNDS. */
 var MODE_OVERRIDES = {
     "Standard": {},
     "ABR": {
@@ -189,28 +285,13 @@ var MODE_OVERRIDES = {
     "Phayze": { 40: 520, 60: 3696, 80: 18984, 100: 71472 },
     "Blastapopoulos": { 40: 520, 60: 3696, 80: 18984, 100: 71472 }
 };
-// ==================== 2. GLOBAL VARIABLES ====================
-// --- Tower Restrictions & Custom Defense Plan ---
-var TOWER_BANS = {
-    "Banana Farm": false,
-    "Druid Monkey": false,
-    "Monkey Buccaneer": false,
-    "Sniper Monkey": false,
-    "Monkey Village": false,
-    "Engineer Monkey": false,
-    "Alchemist Monkey": false,
-    "Super Monkey": false,
-    "Heli Pilot": false,
-    "Desperado": false,
-    "Mermonkey": false
-};
-var TOWER_LIMITS = {
-    "Banana Farm": 999,
-    "Druid Monkey": 999,
-    "Monkey Buccaneer": 999,
-    "Sniper Monkey": 999
-};
 // User-defined defense spending & protected hybrid towers
+/**
+ * @type {Array<Object>}
+ * Scripted defense purchases and sales by round. Positive spend buys defense;
+ * negative spend represents planned sale proceeds. hybridId/count can lock
+ * specified placed towers so the optimizer does not sell them.
+ */
 var DEFENSE_PLAN = [
     { round: 1, spend: 200, hybridId: null, count: 0 },
     { round: 6, spend: 215, hybridId: null, count: 0 },
@@ -227,8 +308,27 @@ var DEFENSE_PLAN = [
     { round: 105, spend: -445000, hybridId: null, count: 0 }  // Sell T4 defense
 ];
 // --- Generated Tower Dictionary (Populated at startup) ---
+/** @type {Object<string, Object>} Generated lookup table of legal tower crosspaths, keyed by IDs such as farm_200. */
+/**
+ * Generated tower records use the following common fields:
+ * id, towerType, path, name, t, m, b, tier, placement, baseCost,
+ * baseIncome, space, baseRange, sellRate, and isT5.
+ * @type {Object<string, Object>}
+ */
 var TOWER_CATALOG = {};
 // --- Live Board Memory Tracker ---
+/**
+ * @type {Object}
+ * Mutable state of the simulated board, including cash, occupied space,
+ * tower counts, protected defenses, hero progression, and bank-related values.
+ */
+/**
+ * Board-state field reference:
+ * cash: available money; landUsed/waterUsed: occupied placement area;
+ * towers: placed count by catalog ID; protectedDefense: count protected from auto-selling;
+ * hero: selected hero and progression; bankBalance/imfDebt: bank state;
+ * opolisSacrificedValue: tracked sacrifice value for Monkeyopolis calculations.
+ */
 var boardMemory = {
     cash: STARTING_CASH,
     landUsed: 0,
@@ -241,13 +341,44 @@ var boardMemory = {
     opolisSacrificedValue: 0
 };
 // --- Simulation Output Logs ---
+/** @type {Array<Object>} Per-round records produced during a simulation run. */
+/**
+ * Each round-history entry is intended to hold the simulation results for one round.
+ * @type {Array<Object>}
+ */
 var roundHistory = [];
+/** @type {Array<Object>} Records of boss-related checkpoints and progression results. */
+/**
+ * Stores checkpoint information associated with boss preparation and boss rounds.
+ * @type {Array<Object>}
+ */
 var bossMilestones = [];
+// --- MK traker ---
+/**
+ * @type {Object<string, boolean>}
+ * Enable/disable flags for the Monkey Knowledge bonuses modeled by the optimizer.
+ * Each property corresponds to one supported Monkey Knowledge effect.
+ */
+var MK_FLAGS = {
+    moreCash: false,
+    betterDeals: false,
+    flatPack: false,
+    bankDeposits: false,
+    biggerBanks: false,
+    insiderTrades: false,
+    bling: false,
+    veteranMonkeyTraining: false,
+    empoweredHeroes: false
+}
 // ==================== 3. ENTRY POINT & TEST RUNNER ====================
 /**
 • Main entry point: builds the tower catalog, resets board memory,
 • and runs verification tests for wave data, range packing, and weight charts.
 */
+/**
+ * Build the tower catalog, initialize the simulation state, and run diagnostic checks for catalog data, range calculations, and action weights.
+ * @returns {void} 
+ */
 function start() {
     // 1. Build all 539 legal tower crosspaths (e.g. 1-1-0 farm, 2-0-3 farm, 0-4-0 & 0-4-1 druid)
     TOWER_CATALOG = buildFullTowerCatalog();
@@ -277,6 +408,13 @@ function start() {
 /**
 • Helper function to print the top N rows of a weight chart cleanly.
 */
+/**
+ * Print the highest-ranked entries from a generated action-weight chart.
+ *
+ * @param {Array<Object>} chart - Sorted or unsorted action-weight entries to display.
+ * @param {number} limit - Maximum number of entries to print.
+ * @returns {void} 
+ */
 function printTopWeights(chart, limit) {
     for (var i = 0; i < Math.min(limit, chart.length); i++) {
         var row = chart[i];
@@ -294,6 +432,14 @@ function printTopWeights(chart, limit) {
 • Rule: One path can go to 5, one crosspath can go to 2, and the third must be 0.
 * notes: there is no safty check for the inputs, so if you put in a negative number or a number greater than 5 it will return true, but that is not a valid crosspath
 */
+/**
+ * Determine whether a top/middle/bottom upgrade combination follows the game's crosspath rules.
+ *
+ * @param {number} t - Top-path upgrade tier.
+ * @param {number} m - Middle-path upgrade tier.
+ * @param {number} b - Bottom-path upgrade tier.
+ * @returns {boolean} Result of the operation.
+ */
 function isValidCrosspath(t, m, b) {
     if (t > 0 && m > 0 && b > 0) return false;
     var pathsAboveTwo = (t > 2 ? 1 : 0) + (m > 2 ? 1 : 0) + (b > 2 ? 1 : 0); //if path is grater than 2 then add 1 to the counter, if not then add 0 to the counter
@@ -302,6 +448,15 @@ function isValidCrosspath(t, m, b) {
 /**
 • Sums the base tower cost plus all purchased top, middle, and bottom upgrades.
 */
+/**
+ * Calculate the medium-difficulty base tower price plus the prices of all selected path upgrades.
+ *
+ * @param {Object} cfg - Base configuration containing base, top, mid, and bot costs.
+ * @param {number} t - Top-path upgrade tier.
+ * @param {number} m - Middle-path upgrade tier.
+ * @param {number} b - Bottom-path upgrade tier.
+ * @returns {number} Result of the operation.
+ */
 function sumPathCosts(cfg, t, m, b) {
     var total = cfg.base;
     for (var i = 0; i < t; i++) total += cfg.top[i];
@@ -312,6 +467,16 @@ function sumPathCosts(cfg, t, m, b) {
 /**
 • Caculates the: income, base range, and base sellback rate for a specific crosspath.
 */
+/**
+ * Calculate the income, range, and base sellback rate associated with a tower crosspath.
+ *
+ * @param {string} towerType - Display name of the tower class.
+ * @param {number} t - Top-path upgrade tier.
+ * @param {number} m - Middle-path upgrade tier.
+ * @param {number} b - Bottom-path upgrade tier.
+ * @param {number} baseRange - Unmodified range from the tower configuration.
+ * @returns {Object} Result of the operation.
+ */
 function getCrosspathStats(towerType, t, m, b, baseRange) {
     var income = 0;
     var range = baseRange;
@@ -384,6 +549,10 @@ function getCrosspathStats(towerType, t, m, b, baseRange) {
 /**
 • Loops through every monkey class and builds all 49 legal crosspath objects.
 */
+/**
+ * Generate catalog entries for every legal crosspath in TOWER_BASE_COSTS.
+ * @returns {Object} Result of the operation.
+ */
 function buildFullTowerCatalog() {
     var catalog = {};
     for (var towerType in TOWER_BASE_COSTS) {
@@ -419,6 +588,12 @@ function buildFullTowerCatalog() {
 /**
 • Returns BTD6's freeplay cash scaling factor for round r.
 */
+/**
+ * Return the round-dependent multiplier applied to bloon-pop income.
+ *
+ * @param {number} r - Round number.
+ * @returns {number} Result of the operation.
+ */
 function getCashScaling(r) {
     if (r <= 50) return 1.0;
     if (r <= 60) return 0.5;
@@ -429,6 +604,12 @@ function getCashScaling(r) {
 /**
 • Returns exact wave data (pop cash, end-of-round cash, duration, leads, MOAB RBE) for round r.
 */
+/**
+ * Build the income and wave-data record for a round using the active mode's RBE overrides.
+ *
+ * @param {number} r - Round number to retrieve.
+ * @returns {Object} Result of the operation.
+ */
 function getRoundData(r) {
     var base = BASE_ROUNDS[r];
     var overrides = MODE_OVERRIDES[ROUND_MODE] || {};
@@ -455,8 +636,12 @@ function getRoundData(r) {
 /**
 • Resets boardMemory back to Round 1 starting values.
 */
+/**
+ * Restore the simulation's board state, starting cash, tower counts, hero state, and bank values.
+ * @returns {void} 
+ */
 function resetBoardMemory() {
-    boardMemory.cash = STARTING_CASH;
+    boardMemory.cash = (STARTING_CASH + (MK_FLAGS.moreCash ? 200 : 0))/COOP_PLAYERS;
     boardMemory.landUsed = 0;
     boardMemory.waterUsed = 0;
     boardMemory.towers = {};
@@ -472,6 +657,12 @@ function resetBoardMemory() {
 /**
 • Returns remaining free space units for "land", "water", or "hybrid" towers.
 */
+/**
+ * Return the remaining placement capacity for the requested placement category.
+ *
+ * @param {string} placement - Tower placement category: land, water, or hybrid.
+ * @returns {number} Result of the operation.
+ */
 function getFreeSpace(placement) {
     var freeLand = MAX_LAND_SPACE - boardMemory.landUsed;
     var freeWater = MAX_WATER_SPACE - boardMemory.waterUsed;
@@ -482,6 +673,12 @@ function getFreeSpace(placement) {
 /**
 • Counts how many towers of a given monkey class (e.g., "Banana Farm") are currently placed. 
 */
+/**
+ * Count all currently placed towers belonging to a specified tower class.
+ *
+ * @param {string} towerType - Tower class to count.
+ * @returns {number} Result of the operation.
+ */
 function getTowerTypeCount(towerType) {
     var total = 0;
     for (var id in boardMemory.towers) {
@@ -494,7 +691,14 @@ function getTowerTypeCount(towerType) {
 /**
 • Checks if any Tier 5 of a given tower class already exists on the board. (note to self be more specific with the tier 5 not just tower and tier 5 but what path too)
 */
-function hasTier5OfClass(towerType) {
+/**
+ * Check whether the board already contains a Tier 5 tower of the requested class.
+ *
+ * @param {string} towerType - Tower class to inspect.
+ * @param {number} pathIndex - Optional path selector retained by the current function signature.
+ * @returns {boolean} Result of the operation.
+ */
+function hasTier5OfClass(towerType, pathIndex) {
     for (var id in boardMemory.towers) {
         if (boardMemory.towers[id] > 0) {
             var spec = TOWER_CATALOG[id];
@@ -506,6 +710,12 @@ function hasTier5OfClass(towerType) {
 /**
 • Checks if a tower has at least 1 unprotected copy that can be sold.
 */
+/**
+ * Check whether at least one unprotected copy of a tower can be sold automatically.
+ *
+ * @param {string} towerId - Catalog ID of the tower crosspath.
+ * @returns {boolean} Result of the operation.
+ */
 function canSellTower(towerId) {
     var owned = boardMemory.towers[towerId] || 0;
     var locked = boardMemory.protectedDefense[towerId] || 0;
@@ -514,6 +724,10 @@ function canSellTower(towerId) {
 /**
 • Finds all legal 1-tier upgrades from towers currently placed on the board.
 */
+/**
+ * Collect every legal one-tier upgrade available for towers currently on the board.
+ * @returns {Array<Object>} Result of the operation.
+ */
 function getLegalUpgrades() {
     var upgrades = [];
     for (var fromId in boardMemory.towers) {
@@ -546,6 +760,12 @@ function getLegalUpgrades() {
 • Counts eligible Top-Path Skywarden range stacks (max 3) for a target tower tier.
 • Rule: Skywarden must be top path Tier 1+ and target tower must be the same tier or 1 tier below.
 */
+/**
+ * Count eligible top-path Skywarden stacks for a target tower tier, up to the configured maximum.
+ *
+ * @param {number} targetTier - Tier of the tower receiving the range bonus.
+ * @returns {number} Result of the operation.
+ */
 function getSkywardenRangeStacks(targetTier) {
     var stacks = 0;
     for (var id in boardMemory.towers) {
@@ -562,7 +782,18 @@ function getSkywardenRangeStacks(targetTier) {
 }
 /**
 • Calculates the final buffed range of a tower after applying all active range auras.
-*/
+**Part 4 of 5:**
+
+```javascript
+/**
+ * Calculate a tower's range after applying the range bonuses currently represented by the simulation.
+ *
+ * @param {number} baseRange - Tower's base range.
+ * @param {number} targetTier - Tier of the tower receiving range bonuses.
+ * @param {boolean} isDruid - Whether the target tower is a Druid.
+ * @param {boolean} useDesperadoAbility - Whether to apply the Desperado Take Aim ability bonus.
+ * @returns {number} Result of the operation.
+ */
 function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) {
     var mult = 1.0;
     var add = 0.0;
@@ -580,10 +811,10 @@ function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) 
             }
         }
     }
-    
+
     // 3. Permanent Brew (5-x-x Alchemist)
-    
-    
+
+
     // 4. Support Temple (4-x-x) & True Sun God (5-x-x)
     for (var id in boardMemory.towers) {
         if (boardMemory.towers[id] > 0) {
@@ -597,12 +828,12 @@ function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) 
             }                   
         }
     }
-    
+
     // 5. Middle-Path Desperado (Take Aim ability)
     var hasMidDesp = (boardMemory.towers["desp_040"] || 0) + (boardMemory.towers["desp_140"] || 0) + (boardMemory.towers["desp_240"] || 0) +
         (boardMemory.towers["desp_041"] || 0) + (boardMemory.towers["desp_042"] || 0) + (boardMemory.towers["desp_050"] || 0) > 0;
     if (useDesperadoAbility && hasMidDesp) mult += RANGE_BUFFS.desperadoTakeAim;
-    
+
     // 6. Obyn Lv 5+ (+40% Druid range)
     if (isDruid && boardMemory.hero.id === "Obyn" && boardMemory.hero.placed && boardMemory.hero.level >= 5) {
         add += RANGE_BUFFS.obynDruidRange;
@@ -615,6 +846,13 @@ function getEffectiveRange(baseRange, targetTier, isDruid, useDesperadoAbility) 
 • Estimates how many target towers (Farms or Druids) fit inside an effective radius.
 * note i plan to replace this system with acordianite system to better and more acuratly caculate how many towers are in which range to see make decisons.
 */
+/**
+ * Estimate how many towers of a given footprint fit within a circular effective range.
+ *
+ * @param {number} effectiveRadius - Effective radius available for placement.
+ * @param {number} targetFootprint - Footprint area used to select the estimated target radius.
+ * @returns {number} Result of the operation.
+ */
 function calcTowersInRange(effectiveRadius, targetFootprint) {
     var targetRad = (targetFootprint >= 900) ? 15 : (targetFootprint >= 400 ? 10 : 4);
     return Math.floor(PACKING_EFFICIENCY * Math.pow(effectiveRadius / targetRad, 2)); //finds the area of pi * r^2 to find the area to see how many tower can fit into that range
@@ -623,6 +861,12 @@ function calcTowersInRange(effectiveRadius, targetFootprint) {
 /**
 • Returns remaining rounds until the next upcoming Boss Event target (39, 59, 79, 99, 119), so we can use this to caculate how many rounds we have left to make money before the next boss round.
 */
+/**
+ * Return the number of rounds remaining until the next configured boss-preparation milestone.
+ *
+ * @param {number} r - Current round.
+ * @returns {number} Result of the operation.
+ */
 function getRemainingBossRounds(r) {
     for (var i = 0; i < BOSS_ROUNDS.length; i++) {
         if (r <= BOSS_ROUNDS[i]) return Math.max(1, BOSS_ROUNDS[i] - r);
@@ -634,6 +878,12 @@ function getRemainingBossRounds(r) {
 /**
 • Calculates Map Congestion Factor alpha = (SpaceUsed / TotalSpace)^k (0.00 to 1.00).
 */
+/**
+ * Calculate the map-congestion factor for the requested placement category.
+ *
+ * @param {string} placement - Placement category: land, water, or hybrid.
+ * @returns {number} Result of the operation.
+ */
 function getCongestionAlpha(placement) {
     var landRatio = Math.min(1.0, boardMemory.landUsed / MAX_LAND_SPACE);
     var waterRatio = Math.min(1.0, boardMemory.waterUsed / MAX_WATER_SPACE); 
@@ -652,6 +902,13 @@ function getCongestionAlpha(placement) {
 /**
 • Calculates final purchase/upgrade cost C_{i,r} after difficulty, MK, and active aura discounts.
 */
+/**
+ * Calculate a purchase or upgrade price after difficulty, Monkey Knowledge, and detected aura discounts.
+ *
+ * @param {number} baseCost - Undiscounted medium-difficulty price.
+ * @param {string} towerType - Tower class being purchased or upgraded.
+ * @returns {number} Result of the operation.
+ */
 function getEffectiveCost(baseCost, towerType) {
     var diffMult = DIFFICULTY_MULTIPLIERS[DIFFICULTY] || 1.0;
     var mkMult = (towerType === "Banana Farm" || towerType === "Monkey Village") ? FARM_VILLAGE_MK_DISCOUNT : 1.0; 
@@ -685,12 +942,18 @@ function getEffectiveCost(baseCost, towerType) {
             }                   
         }
     }
-   
+
     return Math.round(baseCost * diffMult * mkMult * auraMult);
 }
 /**
 • Calculates live sellback rate S_{rate} including Favored Trades stacks (capped at 95%).
 */
+/**
+ * Calculate the current sellback rate after applying detected Favored Trades bonuses and the sellback cap.
+ *
+ * @param {number} baseSellRate - Base sellback rate for the tower.
+ * @returns {number} Result of the operation.
+ */
 function getEffectiveSellRate(baseSellRate) {
     for (var id in boardMemory.towers) {
         if (boardMemory.towers[id] > 0) {
@@ -713,6 +976,15 @@ function getEffectiveSellRate(baseSellRate) {
 * -sellRate = the effective sellback rate for the tower or upgrade
 * -rRem = remaining rounds until the next boss event
 */
+/**
+ * Calculate the projected net cash value of a build or upgrade over the remaining rounds.
+ *
+ * @param {number} adIncome - Additional income generated per round.
+ * @param {number} cost - Purchase or upgrade cost.
+ * @param {number} sellRate - Expected sellback fraction.
+ * @param {number} rRem - Number of rounds remaining for income generation.
+ * @returns {number} Result of the operation.
+ */
 function calcMarginalNetValue(adIncome, cost, sellRate, rRem) {
     return (adIncome * rRem) + (cost * sellRate) - cost;
 }
@@ -720,6 +992,15 @@ function calcMarginalNetValue(adIncome, cost, sellRate, rRem) {
 • Subfunction 2: Calculates Unified Efficiency Score U combining Cash ROI and Space Yield via alpha.
 * perpuse when map fills up the algorithem will start taking space into more consideration then acutal ROI
 */
+/**
+ * Combine cash return and map-space efficiency into a single score using the congestion factor.
+ *
+ * @param {number} averageYield - Average net yield per remaining round.
+ * @param {number} cost - Action cost.
+ * @param {number} dSpace - Additional map space consumed.
+ * @param {number} alpha - Congestion factor between zero and one.
+ * @returns {number} Result of the operation.
+ */
 function calcUnifiedScore(averageYield, cost, dSpace, alpha) {
     var cashROI = averageYield / Math.max(1, cost); // does somthing realy simalor to colcMarginalNetValue
     var spaceScore = (dSpace > 0) ? (averageYield / (dSpace * SHADOW_PRICE_PER_SPACE)) : (cashROI * 1.5); //if it takes up space then it does averageYield / (dSpace * SHADOW_PRICE_PER_SPACE) if it is upgrading instead and therofore not increaseing the amount space used it gets a 1.5X bonuse 
@@ -729,6 +1010,13 @@ function calcUnifiedScore(averageYield, cost, dSpace, alpha) {
 • Master Weight Evaluator: Combines V_{i,r}, alpha, and U for any build, upgrade, or sell action.
 * params - sn onject of the tower we are curetly looking at
 */
+/**
+ * Evaluate a build, upgrade, or sell action and return its net value, congestion factor, and ranking weight.
+ *
+ * @param {Object} params - Action details including actionType, cost, dIncome, dSpace, placement, and sellRate.
+ * @param {number} r - Current round.
+ * @returns {Object} Result of the operation.
+ */
 function evaluateActionWeight(params, r) {
     var RRTB = getRemainingBossRounds(r); //remainging rounds till boss
     var alpha = getCongestionAlpha(params.placement); 
@@ -761,6 +1049,16 @@ function evaluateActionWeight(params, r) {
 • Builds and sorts a complete Weight Chart of sample builds and legal upgrades for round r.
 * note druids need a complete rework once i set up the cordinate system were also checks for things like farms tier upgrade
 */
+/**
+ * Build and sort candidate tower purchases and legal upgrades by their calculated action weight.
+ *
+ * @param {number} r - Round at which candidate actions are evaluated.
+ * @returns {Array<Object>} Result of the operation.
+ */
+/**
+ * Each returned chart row contains action, cost, income, space, alpha,
+ * netValue, and weight. Rows are sorted from highest weight to lowest.
+ */
 function buildWeightChart(r) {
     var chart = [];
     var sampleIds = [
@@ -817,9 +1115,34 @@ function buildWeightChart(r) {
     return chart;
 }
 
+// ==================== 7. MONKEY knowledge =====================================
+
+/**
+ * Placeholder for applying special-case Monkey Knowledge behavior to the simulation state.
+ *
+ * @param {string} mk - Monkey Knowledge identifier or modifier key.
+ * @returns {void} 
+ */
+function check_mk_modifier(mk){
+    if(MK_FLAGS.mk){
+        if(MK_FLAGS.mk == MK_FLAGS.flatPack && boardMemory.towers === tower(id)){ //this function is just a place holder it will check for mk that only works for first towered placed (just testing logic)
+            MK_FLAGS.flatPack = false;
+        }
+    }
+}
+
 //------------------------------- helper functions ------------------------------
 
 //note still need to work on the logic of this function but im planning to use it to replace all the looping throught towers in memory are increase the specific perpourse then return that
+/**
+ * Count placed towers matching a class and minimum tier on a selected path, stopping at the requested stack limit.
+ *
+ * @param {string} towerType - Tower class to match.
+ * @param {string} path - Path property to inspect, or any to use the highest tier.
+ * @param {number} minTier - Minimum tier required on the selected path.
+ * @param {number} maxStacks - Maximum count to return.
+ * @returns {number} Result of the operation.
+ */
 function countMatchingTowers(towerType, path, minTier, maxStacks) {
     var total = 0;
     for (var id in boardMemory.towers) {
